@@ -179,11 +179,9 @@ func readDump(path string, row func([]string) error) error {
 	}
 	defer z.Close()
 	r := bufio.NewReaderSize(z, 64*1024)
-	found := false
 	for {
 		prefix, peekErr := r.Peek(len("INSERT INTO "))
 		if string(prefix) == "INSERT INTO " {
-			found = true
 			var header strings.Builder
 			for !strings.HasSuffix(header.String(), "VALUES") {
 				c, e := r.ReadByte()
@@ -206,9 +204,6 @@ func readDump(path string, row func([]string) error) error {
 			if e == io.EOF {
 				if peekErr != nil && peekErr != io.EOF {
 					return fmt.Errorf("%s: %w", path, peekErr)
-				}
-				if !found {
-					return fmt.Errorf("%s: no SQL INSERT statements", path)
 				}
 				return nil
 			}

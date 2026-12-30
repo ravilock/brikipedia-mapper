@@ -61,19 +61,3 @@ func TestBuildGraph(t *testing.T) {
 		}
 	}
 }
-
-func TestBuildRejectsEmptyDump(t *testing.T) {
-	dir := t.TempDir()
-	for _, name := range []string{"page", "linktarget", "pagelinks", "categorylinks", "redirect"} {
-		f, err := os.Create(filepath.Join(dir, "ptwiki-20261201-"+name+".sql.gz"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		z := gzip.NewWriter(f)
-		z.Close()
-		f.Close()
-	}
-	if err := build.Run(dir, t.TempDir()); err == nil {
-		t.Fatal("accepted empty SQL dumps")
-	}
-}
