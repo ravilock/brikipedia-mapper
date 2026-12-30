@@ -21,6 +21,7 @@ import (
 // dumpFiles maps dump file name -> content served by the fake dumps server.
 func dumpFiles(t *testing.T) map[string][]byte {
 	return map[string][]byte{
+		"ptwiki-20261201-linktarget.sql.gz":                  mustGzip(t, []byte("INSERT INTO linktarget VALUES (1,0,'A');\n")),
 		"ptwiki-20261201-page.sql.gz":                        mustGzip(t, []byte("INSERT INTO page VALUES (1,'A');\n")),
 		"ptwiki-20261201-pagelinks.sql.gz":                   mustGzip(t, []byte("INSERT INTO pagelinks VALUES (1,1);\n")),
 		"ptwiki-20261201-categorylinks.sql.gz":               mustGzip(t, []byte("INSERT INTO categorylinks VALUES (1,'Cat');\n")),
@@ -330,7 +331,7 @@ func TestFetchReportsProgress(t *testing.T) {
 	}
 }
 
-func TestFetchDownloadsAllFiveDumps(t *testing.T) {
+func TestFetchDownloadsAllDumps(t *testing.T) {
 	dir := t.TempDir()
 	files := dumpFiles(t)
 	srv, _ := dumpServer(t, files)

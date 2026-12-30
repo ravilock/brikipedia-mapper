@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/ravilock/brikipedia-mapper/internal/build"
 	"github.com/ravilock/brikipedia-mapper/internal/fetch"
 )
 
@@ -28,7 +29,9 @@ func run(args []string, stderr io.Writer) int {
 	switch stage {
 	case "fetch":
 		return runFetch(rest, stderr)
-	case "build", "import":
+	case "build":
+		return runBuild(rest, stderr)
+	case "import":
 		fmt.Fprintf(stderr, "%s: not implemented yet\n", stage)
 		return 1
 	default:
@@ -55,6 +58,25 @@ func runFetch(args []string, stderr io.Writer) int {
 		Log:      os.Stdout,
 	}); err != nil {
 		fmt.Fprintf(stderr, "fetch: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runBuild(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("build", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", "dumps", "directory containing one snapshot of SQL dumps")
+	out := fs.String("out", "csv", "output directory for graph CSVs")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "build: unexpected arguments")
+		return 2
+	}
+	if err := build.Run(*dir, *out); err != nil {
+		fmt.Fprintf(stderr, "build: %v\n", err)
 		return 1
 	}
 	return 0

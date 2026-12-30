@@ -53,7 +53,7 @@ func TestRunFetchValidatesSnapshotWithoutNetwork(t *testing.T) {
 }
 
 func TestRunBuildAndImportAreNotImplemented(t *testing.T) {
-	for _, stage := range []string{"build", "import"} {
+	for _, stage := range []string{"import"} {
 		var stderr bytes.Buffer
 		code := run([]string{stage}, &stderr)
 		if code == 0 {

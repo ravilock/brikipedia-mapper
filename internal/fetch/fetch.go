@@ -21,10 +21,11 @@ const DefaultBaseURL = "https://dumps.wikimedia.org"
 // requests carrying the default Go user agent.
 const userAgent = "brikipedia-mapper (ptwiki graph ingestion; https://github.com/ravilock/brikipedia-mapper)"
 
-// dumpFiles are the five ptwiki dump files the pipeline needs: four SQL-table
+// dumpFiles are the ptwiki dump files the pipeline needs: five SQL-table
 // dumps (gzipped) plus the pages-articles multistream XML dump (bzip2).
 var dumpFiles = []string{
 	"page.sql.gz",
+	"linktarget.sql.gz",
 	"pagelinks.sql.gz",
 	"categorylinks.sql.gz",
 	"redirect.sql.gz",
