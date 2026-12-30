@@ -3,6 +3,7 @@
 package fetch
 
 import (
+	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"fmt"
@@ -83,8 +84,7 @@ func dumpFileName(snapshot, suffix string) string {
 }
 
 // download fetches one dump file into opts.Dir atomically: the body is
-// written to a .part file, verified, then renamed into place. Any failure
-// leaves no file behind under the final name. A local file that already
+// written to a .part file, verified, then renamed into place. A local file that already
 // matches the remote size and verifies cleanly is left untouched, making
 // re-runs idempotent.
 func download(ctx context.Context, opts Options, log io.Writer, name string) error {
@@ -105,11 +105,12 @@ func download(ctx context.Context, opts Options, log io.Writer, name string) err
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("download %s: unexpected status %s", name, resp.Status)
 	}
-	part := filepath.Join(opts.Dir, name+".part")
-	out, err := os.Create(part)
+	out, err := os.CreateTemp(opts.Dir, name+"-*.part")
 	if err != nil {
 		return fmt.Errorf("create %s: %w", name, err)
 	}
+	part := out.Name()
+	defer os.Remove(part)
 	pw := &progressWriter{w: log, name: name, total: resp.ContentLength}
 	written, err := io.Copy(out, io.TeeReader(resp.Body, pw))
 	pw.finish(written)
@@ -117,20 +118,16 @@ func download(ctx context.Context, opts Options, log io.Writer, name string) err
 		err = closeErr
 	}
 	if err != nil {
-		os.Remove(part)
 		return fmt.Errorf("write %s: %w", name, err)
 	}
 	if resp.ContentLength >= 0 && written != resp.ContentLength {
-		os.Remove(part)
 		return fmt.Errorf("%s: truncated download: got %d bytes, expected %d", name, written, resp.ContentLength)
 	}
 	if err := verifyDump(name, part); err != nil {
-		os.Remove(part)
 		return fmt.Errorf("%s: %w", name, err)
 	}
 	final := filepath.Join(opts.Dir, name)
 	if err := os.Rename(part, final); err != nil {
-		os.Remove(part)
 		return fmt.Errorf("move %s into place: %w", name, err)
 	}
 	return nil
@@ -228,13 +225,13 @@ func humanBytes(n int64) string {
 
 // verifyDump checks that a downloaded file matches the format its extension
 // promises: gzipped SQL dumps must decompress cleanly to EOF, and the bzip2
-// XML dump must carry the bzip2 magic bytes.
+// XML dump must decompress cleanly to EOF.
 func verifyDump(name, path string) error {
 	if strings.HasSuffix(name, ".gz") {
 		return verifyGzip(path)
 	}
 	if strings.HasSuffix(name, ".bz2") {
-		return verifyBzip2Magic(path)
+		return verifyBzip2(path)
 	}
 	return fmt.Errorf("unknown dump format for %s", name)
 }
@@ -258,18 +255,14 @@ func verifyGzip(path string) error {
 	return nil
 }
 
-func verifyBzip2Magic(path string) error {
+func verifyBzip2(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	var magic [3]byte
-	if _, err := io.ReadFull(f, magic[:]); err != nil {
-		return fmt.Errorf("corrupt bzip2 stream: file too small")
-	}
-	if string(magic[:]) != "BZh" {
-		return fmt.Errorf("corrupt bzip2 stream: missing magic bytes")
+	if _, err := io.Copy(io.Discard, bzip2.NewReader(f)); err != nil {
+		return fmt.Errorf("corrupt bzip2 stream: %w", err)
 	}
 	return nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -24,8 +25,17 @@ func dumpFiles(t *testing.T) map[string][]byte {
 		"ptwiki-20261201-pagelinks.sql.gz":                   mustGzip(t, []byte("INSERT INTO pagelinks VALUES (1,1);\n")),
 		"ptwiki-20261201-categorylinks.sql.gz":               mustGzip(t, []byte("INSERT INTO categorylinks VALUES (1,'Cat');\n")),
 		"ptwiki-20261201-redirect.sql.gz":                    mustGzip(t, []byte("INSERT INTO redirect VALUES (1,2);\n")),
-		"ptwiki-20261201-pages-articles-multistream.xml.bz2": append([]byte("BZh9"), bytes.Repeat([]byte("x"), 4096)...),
+		"ptwiki-20261201-pages-articles-multistream.xml.bz2": mustBzip2Fixture(t),
 	}
+}
+
+func mustBzip2Fixture(t *testing.T) []byte {
+	t.Helper()
+	data, err := base64.StdEncoding.DecodeString("QlpoOTFBWSZTWfUY/vEAAAHZgAAQAACABSYqAIAgADEA000CUmQ0/UlVqbCxETDguHxdyRThQkPUY/vE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func mustGzip(t *testing.T, data []byte) []byte {
@@ -174,6 +184,54 @@ func TestFetchFailsOnTruncatedGzipDownload(t *testing.T) {
 	}
 }
 
+func TestFetchRejectsCorruptBzip2Download(t *testing.T) {
+	files := dumpFiles(t)
+	files["ptwiki-20261201-pages-articles-multistream.xml.bz2"] = append([]byte("BZh9"), bytes.Repeat([]byte("x"), 4096)...)
+	srv, _ := dumpServer(t, files)
+	dir := t.TempDir()
+	err := fetch.Run(context.Background(), fetch.Options{Snapshot: "20261201", Dir: dir, BaseURL: srv.URL})
+	if err == nil {
+		t.Fatal("Run accepted a corrupt bzip2 dump")
+	}
+}
+
+type pauseProgress struct {
+	once    sync.Once
+	reached chan struct{}
+	release chan struct{}
+}
+
+func (p *pauseProgress) Write(data []byte) (int, error) {
+	p.once.Do(func() {
+		close(p.reached)
+		<-p.release
+	})
+	return len(data), nil
+}
+
+func TestFetchConcurrentRunsComplete(t *testing.T) {
+	srv, _ := dumpServer(t, dumpFiles(t))
+	dir := t.TempDir()
+	first := &pauseProgress{reached: make(chan struct{}), release: make(chan struct{})}
+	second := &pauseProgress{reached: make(chan struct{}), release: make(chan struct{})}
+	errs := make(chan error, 2)
+	go func() {
+		errs <- fetch.Run(context.Background(), fetch.Options{Snapshot: "20261201", Dir: dir, BaseURL: srv.URL, Log: first})
+	}()
+	<-first.reached
+	go func() {
+		errs <- fetch.Run(context.Background(), fetch.Options{Snapshot: "20261201", Dir: dir, BaseURL: srv.URL, Log: second})
+	}()
+	<-second.reached
+	close(first.release)
+	err := <-errs
+	close(second.release)
+	secondErr := <-errs
+	if err != nil || secondErr != nil {
+		t.Fatalf("concurrent fetches failed: %v, %v", err, secondErr)
+	}
+}
+
 func TestFetchSkipsExistingValidDumps(t *testing.T) {
 	files := dumpFiles(t)
 	srv, counter := dumpServer(t, files)
@@ -224,6 +282,28 @@ func TestFetchRepairsCorruptExistingDump(t *testing.T) {
 	}
 	if counter.get(name) == 0 {
 		t.Error("corrupt dump was never re-downloaded")
+	}
+}
+
+func TestFetchRepairsCorruptExistingBzip2Dump(t *testing.T) {
+	files := dumpFiles(t)
+	name := "ptwiki-20261201-pages-articles-multistream.xml.bz2"
+	corrupt := append([]byte(nil), files[name]...)
+	corrupt[len(corrupt)/2] ^= 0xff
+	srv, _ := dumpServer(t, files)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), corrupt, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := fetch.Run(context.Background(), fetch.Options{Snapshot: "20261201", Dir: dir, BaseURL: srv.URL}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, files[name]) {
+		t.Fatal("corrupt bzip2 dump was not replaced")
 	}
 }
 
