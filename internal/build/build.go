@@ -44,6 +44,11 @@ func Run(dir, out string) error {
 	if err := os.MkdirAll(out, 0755); err != nil {
 		return err
 	}
+	stage, err := os.MkdirTemp(out, ".build-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(stage)
 	type output struct {
 		f *os.File
 		w *csv.Writer
@@ -55,7 +60,7 @@ func Run(dir, out string) error {
 		}
 	}()
 	for name, header := range map[string][]string{"articles.csv": {"id:ID", "title", "is_redirect:boolean", ":LABEL"}, "categories.csv": {"id:ID", "title", ":LABEL"}, "links.csv": {":START_ID", ":END_ID", ":TYPE"}, "category-links.csv": {":START_ID", ":END_ID", ":TYPE"}, "redirects.csv": {":START_ID", ":END_ID", ":TYPE"}} {
-		f, err := os.Create(filepath.Join(out, name))
+		f, err := os.Create(filepath.Join(stage, name))
 		if err != nil {
 			return err
 		}
@@ -67,7 +72,7 @@ func Run(dir, out string) error {
 	}
 	pages := map[string]page{}
 	titles := map[string]string{}
-	err := readDump(files["page"], func(r []string) error {
+	err = readDump(files["page"], func(r []string) error {
 		if len(r) < 4 {
 			return fmt.Errorf("short page row")
 		}
@@ -153,6 +158,11 @@ func Run(dir, out string) error {
 			return err
 		}
 		delete(outputs, name)
+	}
+	for _, name := range []string{"articles.csv", "categories.csv", "links.csv", "category-links.csv", "redirects.csv"} {
+		if err := os.Rename(filepath.Join(stage, name), filepath.Join(out, name)); err != nil {
+			return fmt.Errorf("publish %s: %w", name, err)
+		}
 	}
 	return nil
 }
@@ -243,6 +253,12 @@ func readValues(r *bufio.Reader, emit func([]string) error) error {
 				continue
 			}
 			value.WriteByte(c)
+			continue
+		}
+		if afterQuote && c == '\'' {
+			value.WriteByte('\'')
+			quoted = true
+			afterQuote = false
 			continue
 		}
 		if !inRow {
