@@ -179,6 +179,9 @@ func readDump(path string, row func([]string) error) error {
 	}
 	defer z.Close()
 	r := bufio.NewReaderSize(z, 64*1024)
+	table := strings.TrimSuffix(filepath.Base(path), ".sql.gz")
+	table = table[strings.LastIndex(table, "-")+1:]
+	foundTable, completed := false, false
 	for {
 		prefix, peekErr := r.Peek(len("INSERT INTO "))
 		if string(prefix) == "INSERT INTO " {
@@ -197,13 +200,22 @@ func readDump(path string, row func([]string) error) error {
 				return fmt.Errorf("%s: %w", path, e)
 			}
 		} else {
-			_, e := r.ReadSlice('\n')
+			line, e := r.ReadSlice('\n')
+			if strings.HasPrefix(string(line), "CREATE TABLE `"+table+"`") {
+				foundTable = true
+			}
+			if strings.HasPrefix(string(line), "-- Dump completed on ") {
+				completed = true
+			}
 			if e == bufio.ErrBufferFull {
 				continue
 			}
 			if e == io.EOF {
 				if peekErr != nil && peekErr != io.EOF {
 					return fmt.Errorf("%s: %w", path, peekErr)
+				}
+				if !foundTable || !completed {
+					return fmt.Errorf("%s: incomplete SQL dump", path)
 				}
 				return nil
 			}

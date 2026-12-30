@@ -26,7 +26,7 @@ func TestBuildGraph(t *testing.T) {
 			t.Fatal(err)
 		}
 		z := gzip.NewWriter(f)
-		_, err = z.Write([]byte("INSERT INTO `" + name + "` VALUES\n" + rows + ";\n"))
+		_, err = z.Write([]byte("CREATE TABLE `" + name + "` (id int);\nINSERT INTO `" + name + "` VALUES\n" + rows + ";\n-- Dump completed on 2026-12-01 18:08:25\n"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,5 +59,41 @@ func TestBuildGraph(t *testing.T) {
 		if !reflect.DeepEqual(rows, expected) {
 			t.Errorf("%s: got %#v, want %#v", name, rows, expected)
 		}
+	}
+}
+
+func TestBuildRejectsIncompleteDumpAndAcceptsEmptyTable(t *testing.T) {
+	dir, out := t.TempDir(), t.TempDir()
+	for _, name := range []string{"page", "linktarget", "pagelinks", "categorylinks", "redirect"} {
+		f, err := os.Create(filepath.Join(dir, "ptwiki-20261201-"+name+".sql.gz"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		z := gzip.NewWriter(f)
+		content := "CREATE TABLE `" + name + "` (id int);\n-- Dump completed on 2026-12-01 18:08:25\n"
+		if name == "redirect" {
+			content = "CREATE TABLE `redirect` (id int);\nINSERT INTO `redirect` VALUES (1,0,'Missing','','');\n"
+		}
+		if _, err = z.Write([]byte(content)); err != nil {
+			t.Fatal(err)
+		}
+		if err = z.Close(); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+	}
+	if err := build.Run(dir, out); err == nil {
+		t.Fatal("accepted dump without completion footer")
+	}
+	f, err := os.Create(filepath.Join(dir, "ptwiki-20261201-redirect.sql.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	z := gzip.NewWriter(f)
+	z.Write([]byte("CREATE TABLE `redirect` (id int);\n-- Dump completed on 2026-12-01 18:08:25\n"))
+	z.Close()
+	f.Close()
+	if err := build.Run(dir, out); err != nil {
+		t.Fatalf("rejected complete empty tables: %v", err)
 	}
 }
