@@ -39,6 +39,7 @@ func TestBuildStreamsLargeSQLDump(t *testing.T) {
 		require.NoError(t, z.Close())
 		require.NoError(t, f.Close())
 	}
+	copyXML(t, dir, "empty.xml.bz2")
 	runtime.GC()
 	var baseline runtime.MemStats
 	runtime.ReadMemStats(&baseline)

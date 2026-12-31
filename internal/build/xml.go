@@ -1,0 +1,172 @@
+package build
+
+import (
+	"compress/bzip2"
+	"encoding/xml"
+	"fmt"
+	"html"
+	"io"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type xmlPage struct {
+	ID        string `xml:"id"`
+	Namespace int    `xml:"ns"`
+	Revision  struct {
+		Text string `xml:"text"`
+	} `xml:"revision"`
+}
+
+type progressReader struct {
+	r           io.Reader
+	count, size int64
+	last        time.Time
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	p.count += int64(n)
+	if time.Since(p.last) >= 5*time.Second {
+		fmt.Fprintf(os.Stdout, "XML: %d/%d compressed bytes\n", p.count, p.size)
+		p.last = time.Now()
+	}
+	return n, err
+}
+
+func readArticles(path string, pages map[string]page, emit func(page, string, bool) error) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("XML dump: %w", err)
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	progress := &progressReader{r: f, size: info.Size(), last: time.Now()}
+	fmt.Fprintf(os.Stdout, "XML: 0/%d compressed bytes\n", info.Size())
+	d := xml.NewDecoder(bzip2.NewReader(progress))
+	root := false
+	closed := false
+	seen := map[string]bool{}
+	for {
+		tok, e := d.Token()
+		if e == io.EOF {
+			break
+		}
+		if e != nil {
+			return fmt.Errorf("XML dump %s: %w", path, e)
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			if !root {
+				if t.Name.Local != "mediawiki" {
+					return fmt.Errorf("XML dump: expected mediawiki root")
+				}
+				root = true
+				continue
+			}
+			if closed {
+				return fmt.Errorf("XML dump: unexpected element after root")
+			}
+			if t.Name.Local == "page" {
+				var x xmlPage
+				if err := d.DecodeElement(&x, &t); err != nil {
+					return fmt.Errorf("XML dump: %w", err)
+				}
+				if x.Namespace != 0 {
+					continue
+				}
+				p, ok := pages[x.ID]
+				if !ok || p.ns != 0 {
+					return fmt.Errorf("XML dump: unknown article %q", x.ID)
+				}
+				if seen[x.ID] {
+					return fmt.Errorf("XML dump: duplicate article %s", x.ID)
+				}
+				seen[x.ID] = true
+				if err := emit(p, excerpt(x.Revision.Text), isDisambiguation(x.Revision.Text)); err != nil {
+					return err
+				}
+			}
+		case xml.EndElement:
+			if t.Name.Local == "mediawiki" {
+				closed = true
+			}
+		}
+	}
+	if !root || !closed {
+		return fmt.Errorf("XML dump: incomplete mediawiki document")
+	}
+	for id, p := range pages {
+		if p.ns == 0 && !seen[id] {
+			return fmt.Errorf("XML dump: missing article %s", id)
+		}
+	}
+	fmt.Fprintf(os.Stdout, "XML: %s/%s compressed bytes\n", strconv.FormatInt(progress.count, 10), strconv.FormatInt(progress.size, 10))
+	return nil
+}
+
+var refs = regexp.MustCompile(`(?is)<ref\b[^>]*(?:/>|>.*?</ref\s*>)|<!--.*?-->`)
+var tags = regexp.MustCompile(`(?s)<[^>]*>`)
+var links = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
+var externalLinks = regexp.MustCompile(`\[https?://[^\s\]]+\s*([^\]]*)\]`)
+var disambiguation = regexp.MustCompile(`(?i)\{\{\s*(?:desambig(?:uação|uacao)?|disambig(?:uation)?)(?:\s*[|}])|\[\[\s*categoria\s*:\s*desambiguaç(?:ão|ões)`)
+
+func isDisambiguation(s string) bool { return disambiguation.MatchString(s) }
+func removeNested(s, open, close string) string {
+	var out strings.Builder
+	depth := 0
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], open) {
+			depth++
+			i += len(open)
+			continue
+		}
+		if depth > 0 && strings.HasPrefix(s[i:], close) {
+			depth--
+			i += len(close)
+			continue
+		}
+		if depth == 0 {
+			out.WriteByte(s[i])
+		}
+		i++
+	}
+	return out.String()
+}
+func excerpt(s string) string {
+	s = refs.ReplaceAllString(s, "")
+	s = removeNested(s, "{{", "}}")
+	s = removeNested(s, "{|", "|}")
+	s = links.ReplaceAllStringFunc(s, func(link string) string {
+		parts := strings.Split(link[2:len(link)-2], "|")
+		if strings.Contains(parts[0], ":") {
+			return ""
+		}
+		return parts[len(parts)-1]
+	})
+	s = externalLinks.ReplaceAllString(s, "$1")
+	s = tags.ReplaceAllString(s, "")
+	s = html.UnescapeString(s)
+	s = strings.ReplaceAll(s, "'''", "")
+	s = strings.ReplaceAll(s, "''", "")
+	for _, paragraph := range regexp.MustCompile(`\n\s*\n`).Split(s, -1) {
+		var lines []string
+		for _, line := range strings.Split(paragraph, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "=") || strings.HasPrefix(line, "#REDIRECT") || strings.HasPrefix(strings.ToUpper(line), "#REDIRECIONAMENTO") {
+				continue
+			}
+			lines = append(lines, line)
+		}
+		if len(lines) > 0 {
+			return strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+		}
+	}
+	return ""
+}
