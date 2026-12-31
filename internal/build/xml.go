@@ -111,15 +111,18 @@ func readArticles(path string, pages map[string]page, emit func(page, string, bo
 	return nil
 }
 
-var refs = regexp.MustCompile(`(?is)<ref\b[^>]*(?:/>|>.*?</ref\s*>)|<!--.*?-->`)
-var tags = regexp.MustCompile(`(?s)<[^>]*>`)
-var links = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
-var externalLinks = regexp.MustCompile(`\[https?://[^\s\]]+\s*([^\]]*)\]`)
-var disambiguation = regexp.MustCompile(`(?i)\{\{\s*(?:desamb(?:ig(?:uação|uacao)?)?|disambig(?:uation)?)(?:\s*[|}])|\[\[\s*categoria\s*:\s*desambiguaç(?:ão|ões)`)
+var (
+	refs           = regexp.MustCompile(`(?is)<ref\b[^>]*(?:/>|>.*?</ref\s*>)|<!--.*?-->`)
+	tags           = regexp.MustCompile(`(?s)<[^>]*>`)
+	links          = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
+	externalLinks  = regexp.MustCompile(`\[https?://[^\s\]]+\s*([^\]]*)\]`)
+	disambiguation = regexp.MustCompile(`(?i)\{\{\s*(?:desamb(?:ig(?:uação|uacao)?)?|disambig(?:uation)?)(?:\s*[|}])|\[\[\s*categoria\s*:\s*desambiguaç(?:ão|ões)`)
+)
 
 func isDisambiguation(s string) bool {
 	return disambiguation.MatchString(refs.ReplaceAllString(html.UnescapeString(s), ""))
 }
+
 func removeNested(s, open, close string) string {
 	var out strings.Builder
 	depth := 0
@@ -141,6 +144,7 @@ func removeNested(s, open, close string) string {
 	}
 	return out.String()
 }
+
 func excerpt(s string) string {
 	s = refs.ReplaceAllString(html.UnescapeString(s), "")
 	s = removeNested(s, "{{", "}}")
