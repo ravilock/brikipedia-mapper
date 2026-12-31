@@ -51,16 +51,3 @@ func TestRunFetchValidatesSnapshotWithoutNetwork(t *testing.T) {
 		t.Errorf("error did not name the bad snapshot; stderr was:\n%s", stderr.String())
 	}
 }
-
-func TestRunBuildAndImportAreNotImplemented(t *testing.T) {
-	for _, stage := range []string{"import"} {
-		var stderr bytes.Buffer
-		code := run([]string{stage}, &stderr)
-		if code == 0 {
-			t.Errorf("%s succeeded despite not being implemented", stage)
-		}
-		if !strings.Contains(stderr.String(), "not implemented") {
-			t.Errorf("%s did not report not-implemented; stderr was:\n%s", stage, stderr.String())
-		}
-	}
-}

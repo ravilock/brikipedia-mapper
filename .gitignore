@@ -33,3 +33,6 @@ go.work.sum
 
 # Downloaded Wikimedia dumps
 dumps/
+
+# Generated graph CSVs
+csv/
