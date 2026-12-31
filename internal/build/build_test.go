@@ -33,7 +33,7 @@ func TestBuildGraph(t *testing.T) {
 	copyXML(t, dir, "articles.xml.bz2")
 	require.NoError(t, build.Run(dir, out))
 	want := map[string][][]string{
-		"articles.csv":       {{"id:ID", "title", "is_redirect:boolean", "excerpt", "is_disambiguation:boolean", ":LABEL"}, {"1", "Alpha", "false", "Alpha é brasileiro e histórico.", "false", "Article"}, {"2", "O'Brien\\Road", "true", "Uma página de escolhas.", "true", "Article"}},
+		"articles.csv":       {{"id:ID", "title", "is_redirect:boolean", "excerpt", "is_disambiguation:boolean", ":LABEL"}, {"1", "Alpha", "false", "Alpha é brasileiro e histórico, Voyager.", "false", "Article"}, {"2", "O'Brien\\Road", "true", "Uma página de escolhas.", "true", "Article"}},
 		"categories.csv":     {{"id:ID", "title", ":LABEL"}, {"3", "Group", "Category"}, {"4", "Parent", "Category"}},
 		"links.csv":          {{":START_ID", ":END_ID", ":TYPE"}, {"1", "2", "LINKS_TO"}},
 		"category-links.csv": {{":START_ID", ":END_ID", ":TYPE"}, {"1", "3", "IN_CATEGORY"}, {"3", "4", "IN_CATEGORY"}},

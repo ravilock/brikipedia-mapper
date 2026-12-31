@@ -115,9 +115,11 @@ var refs = regexp.MustCompile(`(?is)<ref\b[^>]*(?:/>|>.*?</ref\s*>)|<!--.*?-->`)
 var tags = regexp.MustCompile(`(?s)<[^>]*>`)
 var links = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
 var externalLinks = regexp.MustCompile(`\[https?://[^\s\]]+\s*([^\]]*)\]`)
-var disambiguation = regexp.MustCompile(`(?i)\{\{\s*(?:desambig(?:uação|uacao)?|disambig(?:uation)?)(?:\s*[|}])|\[\[\s*categoria\s*:\s*desambiguaç(?:ão|ões)`)
+var disambiguation = regexp.MustCompile(`(?i)\{\{\s*(?:desamb(?:ig(?:uação|uacao)?)?|disambig(?:uation)?)(?:\s*[|}])|\[\[\s*categoria\s*:\s*desambiguaç(?:ão|ões)`)
 
-func isDisambiguation(s string) bool { return disambiguation.MatchString(s) }
+func isDisambiguation(s string) bool {
+	return disambiguation.MatchString(refs.ReplaceAllString(html.UnescapeString(s), ""))
+}
 func removeNested(s, open, close string) string {
 	var out strings.Builder
 	depth := 0
@@ -140,26 +142,26 @@ func removeNested(s, open, close string) string {
 	return out.String()
 }
 func excerpt(s string) string {
-	s = refs.ReplaceAllString(s, "")
+	s = refs.ReplaceAllString(html.UnescapeString(s), "")
 	s = removeNested(s, "{{", "}}")
 	s = removeNested(s, "{|", "|}")
 	s = links.ReplaceAllStringFunc(s, func(link string) string {
 		parts := strings.Split(link[2:len(link)-2], "|")
-		if strings.Contains(parts[0], ":") {
+		target := strings.ToLower(strings.TrimSpace(parts[0]))
+		if strings.HasPrefix(target, "ficheiro:") || strings.HasPrefix(target, "imagem:") || strings.HasPrefix(target, "file:") || strings.HasPrefix(target, "image:") || strings.HasPrefix(target, "categoria:") || strings.HasPrefix(target, "category:") {
 			return ""
 		}
 		return parts[len(parts)-1]
 	})
 	s = externalLinks.ReplaceAllString(s, "$1")
 	s = tags.ReplaceAllString(s, "")
-	s = html.UnescapeString(s)
 	s = strings.ReplaceAll(s, "'''", "")
 	s = strings.ReplaceAll(s, "''", "")
 	for _, paragraph := range regexp.MustCompile(`\n\s*\n`).Split(s, -1) {
 		var lines []string
 		for _, line := range strings.Split(paragraph, "\n") {
 			line = strings.TrimSpace(line)
-			if line == "" || strings.HasPrefix(line, "=") || strings.HasPrefix(line, "#REDIRECT") || strings.HasPrefix(strings.ToUpper(line), "#REDIRECIONAMENTO") {
+			if line == "" || strings.HasPrefix(line, "=") || strings.HasPrefix(strings.ToUpper(line), "#REDIRECT") || strings.HasPrefix(strings.ToUpper(line), "#REDIRECIONAMENTO") {
 				continue
 			}
 			lines = append(lines, line)
