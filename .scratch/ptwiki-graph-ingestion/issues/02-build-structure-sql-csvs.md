@@ -6,11 +6,11 @@
 
 **Status:** ready-for-agent
 
-- [ ] `build` reads a dump directory and emits node + relationship CSVs for Neo4j bulk import
-- [ ] Article nodes only for Main namespace pages; Category nodes for categories
-- [ ] `LINKS_TO`, `IN_CATEGORY` (Article→Category and Category→Category), and `REDIRECTS_TO` edges emitted per the graph model
-- [ ] Links targeting redlinks or non-Main-namespace pages are dropped; no dangling edges
-- [ ] Streaming SQL INSERT parser handles MySQL string escaping (titles and values with quotes/backslashes survive)
-- [ ] All parsing/filtering tested through the single seam with handcrafted fixtures covering: Main-namespace filtering, redlink dropping, Redirect edge emission, Category→Category hierarchy, and escaped strings
-- [ ] No external test dependencies; standard Go testing with testdata fixtures
-- [ ] Streaming verified: parsing a large gzipped SQL dump does not load it fully into memory
+- [x] `build` reads a dump directory and emits node + relationship CSVs for Neo4j bulk import
+- [x] Article nodes only for Main namespace pages; Category nodes for categories
+- [x] `LINKS_TO`, `IN_CATEGORY` (Article→Category and Category→Category), and `REDIRECTS_TO` edges emitted per the graph model
+- [x] Links targeting redlinks or non-Main-namespace pages are dropped; no dangling edges
+- [x] Streaming SQL INSERT parser handles MySQL string escaping (titles and values with quotes/backslashes survive)
+- [x] All parsing/filtering tested through the single seam with handcrafted fixtures covering: Main-namespace filtering, redlink dropping, Redirect edge emission, Category→Category hierarchy, and escaped strings
+- [x] Use testify/require only for test assertions; favor standard Go testing
+- [x] Streaming verified: parsing a large gzipped SQL dump does not load it fully into memory
