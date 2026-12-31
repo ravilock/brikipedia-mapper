@@ -62,7 +62,7 @@ A pure-Go ingestion pipeline that downloads the official Wikimedia dumps for ptw
 - Fixtures are small handcrafted dump snippets (a handful of pages, Links, category memberships, Redirects, one Disambiguation Page, one redlink, one XML article body with templates/references), stored as testdata.
 - Fixture coverage must include: Main-namespace filtering, redlink/non-Main-namespace target dropping, Disambiguation flagging, Redirect edge emission, Category→Category hierarchy, Excerpt extraction and plain-text stripping, and MySQL-escaped strings.
 - The Neo4j import stage is not unit-tested (thin shell-out to `neo4j-admin`); it is verified manually or via an optional Docker-gated integration check on the first real run.
-- Prior art: none — the repo is a clean slate. Standard Go testing with testdata fixtures; no external test dependencies.
+- Prior art: none — the repo is a clean slate. Standard Go testing with handcrafted fixtures; use testify/require only for test assertions.
 
 ## Out of Scope
 
