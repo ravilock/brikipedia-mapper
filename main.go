@@ -12,6 +12,7 @@ import (
 
 	"github.com/ravilock/brikipedia-mapper/internal/build"
 	"github.com/ravilock/brikipedia-mapper/internal/fetch"
+	"github.com/ravilock/brikipedia-mapper/internal/importer"
 )
 
 func main() {
@@ -32,8 +33,7 @@ func run(args []string, stderr io.Writer) int {
 	case "build":
 		return runBuild(rest, stderr)
 	case "import":
-		fmt.Fprintf(stderr, "%s: not implemented yet\n", stage)
-		return 1
+		return runImport(rest, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown stage %q: expected fetch, build, or import\n", stage)
 		return 2
@@ -77,6 +77,25 @@ func runBuild(args []string, stderr io.Writer) int {
 	}
 	if err := build.Run(*dir, *out); err != nil {
 		fmt.Fprintf(stderr, "build: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func runImport(args []string, stderr io.Writer) int {
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", "csv", "directory containing graph CSV files")
+	compose := fs.String("compose", "compose.yaml", "Docker Compose file")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, "import: unexpected arguments")
+		return 2
+	}
+	if err := importer.Run(*dir, *compose, os.Stdout, stderr); err != nil {
+		fmt.Fprintf(stderr, "import: %v\n", err)
 		return 1
 	}
 	return 0
