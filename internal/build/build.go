@@ -1,4 +1,4 @@
-// Package build converts Wikimedia SQL dumps into Neo4j import CSVs.
+// Package build converts Wikimedia dumps into Neo4j import CSVs.
 package build
 
 import (
@@ -59,7 +59,7 @@ func Run(dir, out string) error {
 			v.f.Close()
 		}
 	}()
-	for name, header := range map[string][]string{"articles.csv": {"id:ID", "title", "is_redirect:boolean", ":LABEL"}, "categories.csv": {"id:ID", "title", ":LABEL"}, "links.csv": {":START_ID", ":END_ID", ":TYPE"}, "category-links.csv": {":START_ID", ":END_ID", ":TYPE"}, "redirects.csv": {":START_ID", ":END_ID", ":TYPE"}} {
+	for name, header := range map[string][]string{"articles.csv": {"id:ID", "title", "is_redirect:boolean", "excerpt", "is_disambiguation:boolean", ":LABEL"}, "categories.csv": {"id:ID", "title", ":LABEL"}, "links.csv": {":START_ID", ":END_ID", ":TYPE"}, "category-links.csv": {":START_ID", ":END_ID", ":TYPE"}, "redirects.csv": {":START_ID", ":END_ID", ":TYPE"}} {
 		f, err := os.Create(filepath.Join(stage, name))
 		if err != nil {
 			return err
@@ -87,11 +87,17 @@ func Run(dir, out string) error {
 		pages[p.id] = p
 		titles[fmt.Sprintf("%d:%s", ns, p.title)] = p.id
 		if ns == 0 {
-			return outputs["articles.csv"].w.Write([]string{p.id, p.title, strconv.FormatBool(p.redirect), "Article"})
+			return nil
 		}
 		return outputs["categories.csv"].w.Write([]string{p.id, p.title, "Category"})
 	})
 	if err != nil {
+		return err
+	}
+	xmlPath := filepath.Join(dir, "ptwiki-"+snapshot+"-pages-articles-multistream.xml.bz2")
+	if err := readArticles(xmlPath, pages, func(p page, excerpt string, disambiguation bool) error {
+		return outputs["articles.csv"].w.Write([]string{p.id, p.title, strconv.FormatBool(p.redirect), excerpt, strconv.FormatBool(disambiguation), "Article"})
+	}); err != nil {
 		return err
 	}
 	targets := map[string]string{}

@@ -66,7 +66,7 @@ func runFetch(args []string, stderr io.Writer) int {
 func runBuild(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	dir := fs.String("dir", "dumps", "directory containing one snapshot of SQL dumps")
+	dir := fs.String("dir", "dumps", "directory containing one snapshot of SQL and XML dumps")
 	out := fs.String("out", "csv", "output directory for graph CSVs")
 	if err := fs.Parse(args); err != nil {
 		return 2

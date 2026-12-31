@@ -3,6 +3,7 @@ package build_test
 import (
 	"compress/gzip"
 	"encoding/csv"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -29,9 +30,10 @@ func TestBuildGraph(t *testing.T) {
 		require.NoError(t, z.Close())
 		f.Close()
 	}
+	copyXML(t, dir, "articles.xml.bz2")
 	require.NoError(t, build.Run(dir, out))
 	want := map[string][][]string{
-		"articles.csv":       {{"id:ID", "title", "is_redirect:boolean", ":LABEL"}, {"1", "Alpha", "false", "Article"}, {"2", "O'Brien\\Road", "true", "Article"}},
+		"articles.csv":       {{"id:ID", "title", "is_redirect:boolean", "excerpt", "is_disambiguation:boolean", ":LABEL"}, {"1", "Alpha", "false", "Alpha é brasileiro e histórico, Voyager.", "false", "Article"}, {"2", "O'Brien\\Road", "true", "Uma página de escolhas.", "true", "Article"}},
 		"categories.csv":     {{"id:ID", "title", ":LABEL"}, {"3", "Group", "Category"}, {"4", "Parent", "Category"}},
 		"links.csv":          {{":START_ID", ":END_ID", ":TYPE"}, {"1", "2", "LINKS_TO"}},
 		"category-links.csv": {{":START_ID", ":END_ID", ":TYPE"}, {"1", "3", "IN_CATEGORY"}, {"3", "4", "IN_CATEGORY"}},
@@ -69,5 +71,40 @@ func TestBuildRejectsIncompleteDumpAndAcceptsEmptyTable(t *testing.T) {
 	z.Write([]byte("CREATE TABLE `redirect` (id int);\n-- Dump completed on 2026-12-01 18:08:25\n"))
 	z.Close()
 	f.Close()
+	copyXML(t, dir, "empty.xml.bz2")
 	require.NoError(t, build.Run(dir, out), "rejected complete empty tables")
+}
+
+func copyXML(t *testing.T, dir, fixture string) {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", fixture))
+	require.NoError(t, err)
+	defer f.Close()
+	dst, err := os.Create(filepath.Join(dir, "ptwiki-20261201-pages-articles-multistream.xml.bz2"))
+	require.NoError(t, err)
+	_, err = io.Copy(dst, f)
+	require.NoError(t, err)
+	require.NoError(t, dst.Close())
+}
+
+func TestBuildRejectsMissingOrCorruptXML(t *testing.T) {
+	dir, out := t.TempDir(), t.TempDir()
+	for _, name := range []string{"page", "linktarget", "pagelinks", "categorylinks", "redirect"} {
+		f, err := os.Create(filepath.Join(dir, "ptwiki-20261201-"+name+".sql.gz"))
+		require.NoError(t, err)
+		z := gzip.NewWriter(f)
+		_, err = z.Write([]byte("CREATE TABLE `" + name + "` (id int);\n-- Dump completed on 2026-12-01\n"))
+		require.NoError(t, err)
+		require.NoError(t, z.Close())
+		require.NoError(t, f.Close())
+	}
+	require.Error(t, build.Run(dir, out))
+	copyXML(t, dir, "malformed.xml.bz2")
+	require.Error(t, build.Run(dir, out))
+	copyXML(t, dir, "empty.xml.bz2")
+	path := filepath.Join(dir, "ptwiki-20261201-pages-articles-multistream.xml.bz2")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, data[:len(data)-8], 0600))
+	require.Error(t, build.Run(dir, out))
 }
