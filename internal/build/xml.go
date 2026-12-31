@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,7 @@ func readArticles(path string, pages map[string]page, emit func(page, string, bo
 	root := false
 	closed := false
 	seen := map[string]bool{}
+	unmatchedXML := 0
 	for {
 		tok, e := d.Token()
 		if e == io.EOF {
@@ -81,14 +83,18 @@ func readArticles(path string, pages map[string]page, emit func(page, string, bo
 				if x.Namespace != 0 {
 					continue
 				}
-				p, ok := pages[x.ID]
-				if !ok || p.ns != 0 {
-					return fmt.Errorf("XML dump: unknown article %q", x.ID)
+				if x.ID == "" {
+					return fmt.Errorf("XML dump: article missing page ID")
 				}
 				if seen[x.ID] {
 					return fmt.Errorf("XML dump: duplicate article %s", x.ID)
 				}
 				seen[x.ID] = true
+				p, ok := pages[x.ID]
+				if !ok || p.ns != 0 {
+					unmatchedXML++
+					continue
+				}
 				if err := emit(p, excerpt(x.Revision.Text), isDisambiguation(x.Revision.Text)); err != nil {
 					return err
 				}
@@ -102,10 +108,20 @@ func readArticles(path string, pages map[string]page, emit func(page, string, bo
 	if !root || !closed {
 		return fmt.Errorf("XML dump: incomplete mediawiki document")
 	}
+	var unmatchedSQL []string
 	for id, p := range pages {
 		if p.ns == 0 && !seen[id] {
-			return fmt.Errorf("XML dump: missing article %s", id)
+			unmatchedSQL = append(unmatchedSQL, id)
 		}
+	}
+	sort.Strings(unmatchedSQL)
+	for _, id := range unmatchedSQL {
+		if err := emit(pages[id], "", false); err != nil {
+			return err
+		}
+	}
+	if unmatchedXML > 0 || len(unmatchedSQL) > 0 {
+		fmt.Fprintf(os.Stderr, "XML dump: skipped %d XML articles without a matching SQL article, kept %d SQL articles without XML content\n", unmatchedXML, len(unmatchedSQL))
 	}
 	fmt.Fprintf(os.Stdout, "XML: %s/%s compressed bytes\n", strconv.FormatInt(progress.count, 10), strconv.FormatInt(progress.size, 10))
 	return nil

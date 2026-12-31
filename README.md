@@ -5,6 +5,8 @@ Build graph CSV files with `go run . build -dir dumps -out csv`. The dump direct
 
 The build writes `articles.csv`, `categories.csv`, `links.csv`, `category-links.csv`, and `redirects.csv`. The CSV headers describe the Neo4j IDs, labels, and relationship types. Titles use the dump's underscore format. Articles include an Excerpt and a Disambiguation Page flag. The build reports XML progress in compressed bytes.
 
+The SQL `page` dump determines which Articles enter the graph. The build joins XML content by page ID. If an Article has no matching XML record, its Excerpt is empty and its Disambiguation Page flag defaults to false. The build skips XML Articles without a matching SQL Article and reports counts for both kinds of mismatch.
+
 ## Import into Neo4j
 
 Install Docker with the Compose plugin, then build the graph CSV files. Run `make import` to replace the local Neo4j database with those CSV files. The import stops Neo4j and starts it after the bulk load succeeds. If the load fails, Neo4j stays stopped. The previous database may already be overwritten, so fix the error and run the import again.

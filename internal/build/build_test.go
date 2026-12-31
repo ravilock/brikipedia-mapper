@@ -15,7 +15,7 @@ import (
 func TestBuildGraph(t *testing.T) {
 	dir, out := t.TempDir(), t.TempDir()
 	dumps := map[string]string{
-		"page":          "(1,0,'Alpha',0),(2,0,'O\\'Brien\\\\Road',1),(3,14,'Group',0),(4,14,'Parent',0),(5,6,'File',0)",
+		"page":          "(1,0,'Alpha',0),(2,0,'O\\'Brien\\\\Road',1),(3,14,'Group',0),(4,14,'Parent',0),(5,6,'File',0),(6,0,'SQL_Only',0)",
 		"linktarget":    "(10,0,'O\\'Brien\\\\Road'),(11,0,'Missing'),(12,6,'File'),(13,14,'Group'),(14,14,'Parent')",
 		"pagelinks":     "(1,0,10),(1,0,11),(1,0,12),(5,6,10)",
 		"categorylinks": "(1,'',0,'','page',0,13),(3,'',0,'','subcat',0,14),(5,'',0,'','file',0,13)",
@@ -33,7 +33,7 @@ func TestBuildGraph(t *testing.T) {
 	copyXML(t, dir, "articles.xml.bz2")
 	require.NoError(t, build.Run(dir, out))
 	want := map[string][][]string{
-		"articles.csv":       {{"id:ID", "title", "is_redirect:boolean", "excerpt", "is_disambiguation:boolean", ":LABEL"}, {"1", "Alpha", "false", "Alpha é brasileiro e histórico, Voyager.", "false", "Article"}, {"2", "O'Brien\\Road", "true", "Uma página de escolhas.", "true", "Article"}},
+		"articles.csv":       {{"id:ID", "title", "is_redirect:boolean", "excerpt", "is_disambiguation:boolean", ":LABEL"}, {"1", "Alpha", "false", "Alpha é brasileiro e histórico, Voyager.", "false", "Article"}, {"2", "O'Brien\\Road", "true", "Uma página de escolhas.", "true", "Article"}, {"6", "SQL_Only", "false", "", "false", "Article"}},
 		"categories.csv":     {{"id:ID", "title", ":LABEL"}, {"3", "Group", "Category"}, {"4", "Parent", "Category"}},
 		"links.csv":          {{":START_ID", ":END_ID", ":TYPE"}, {"1", "2", "LINKS_TO"}},
 		"category-links.csv": {{":START_ID", ":END_ID", ":TYPE"}, {"1", "3", "IN_CATEGORY"}, {"3", "4", "IN_CATEGORY"}},
