@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corrida da Wikipédia</title>
+<style>
+  :root {
+    color-scheme: dark;
+    font: 100% system-ui, sans-serif;
+    color: #f2f1ed;
+    background: #101318;
+    --muted: #adb6c4;
+    --panel: #181d25;
+    --border: #343c48;
+    --accent: #f3d178;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(100% - 2rem, 75rem); margin: 2rem auto; }
+  h1 { font-size: clamp(2.1rem, 5vw, 4.5rem); line-height: 1; margin: .35rem 0 .75rem; }
+  p { margin: .4rem 0; }
+  header p, .scope, .caption { color: var(--muted); }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--border); background: var(--panel); color: inherit; border-radius: .4rem; padding: .6rem .9rem; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .scene { display: grid; grid-template-columns: minmax(0, 1fr) 16rem; gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: .8rem; overflow: hidden; margin: 1.25rem 0 1rem; }
+  .map { position: relative; min-height: 26rem; overflow: hidden; background-color: #131820; background-image: radial-gradient(#333c48 1px, transparent 1px); background-size: 22px 22px; }
+  .node { position: absolute; display: flex; align-items: center; gap: .35rem; transform: translate(-.25rem, -50%); white-space: nowrap; font-size: .8rem; }
+  .node.seed { font-weight: 700; }
+  .dot { width: .52rem; height: .52rem; flex: 0 0 .52rem; border-radius: 50%; background: #626c79; }
+  .node[data-reached="true"] .dot { background: var(--step); }
+  .node[data-current="true"] .dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--step) 25%, transparent); }
+  .node[data-reached="false"] .name { visibility: hidden; }
+  .node[data-current="false"] .name { color: #c6cfda; }
+  .stats { background: var(--panel); padding: 1.25rem; }
+  .stats h2 { font-size: 1.1rem; margin: 0 0 1.2rem; }
+  .stats dl { margin: 0; }
+  .stats dt { color: var(--muted); }
+  .stats dd { margin: .2rem 0 1.15rem; font-size: 1.85rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .stats dd:first-of-type { color: var(--step); }
+  .scope, .caption { font-size: .85rem; }
+  .transport, .timeline { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+  .timeline { margin-bottom: .8rem; }
+  .timeline button { flex: 1; font-variant-numeric: tabular-nums; min-width: 3.4rem; border-top: 3px solid var(--step); display: grid; grid-template-rows: 1.5rem 1.25rem; justify-items: center; }
+  .timeline .bar { align-self: end; width: min(100%, 2.5rem); min-height: 2px; height: var(--height); border-radius: 2px 2px 0 0; background: var(--step); }
+  .timeline button[aria-current="step"] .bar { background: #131820; }
+  .timeline button[aria-current="step"] { background: var(--step); color: #131820; font-weight: 700; }
+  .caption { margin-top: .9rem; min-height: 2.5rem; }
+  @media (max-width: 760px) {
+    main { margin-top: 1.1rem; }
+    .scene { grid-template-columns: 1fr; }
+    .map { min-height: 22rem; }
+    .stats dl { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem 1rem; }
+    .stats dd { grid-row: 2; margin-bottom: .65rem; }
+    .node { font-size: .65rem; }
+  }
+  @media (max-width: 460px) {
+    .node:not(.seed) .name { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p>Protótipo · Wikipédia em português · 01 dez 2026</p>
+    <h1>Corrida da Wikipédia</h1>
+    <p>A partir do Paço do Frevo, quais artigos aparecem pela primeira vez a cada clique?</p>
+  </header>
+  <section class="scene" aria-label="Artigos por distância em cliques">
+    <div class="map" id="map" aria-hidden="true"></div>
+    <div class="stats" id="stats" aria-live="polite">
+      <h2 id="step"></h2>
+      <dl>
+        <dt id="new-label">Novos artigos</dt>
+        <dd id="new-count"></dd>
+        <dt>Alcançados até aqui</dt>
+        <dd id="total"></dd>
+      </dl>
+      <p class="scope" id="scope"></p>
+    </div>
+  </section>
+  <p class="scope">Novos artigos por clique</p>
+  <nav class="timeline" id="timeline" aria-label="Ir para um clique"></nav>
+  <div class="transport" aria-label="Controles">
+    <button type="button" id="previous">Anterior</button>
+    <button type="button" id="next">Próximo</button>
+    <button type="button" id="play">Reproduzir</button>
+    <button type="button" id="reset">Reiniciar</button>
+  </div>
+  <p class="caption" id="examples" aria-live="polite"></p>
+</main>
+<script type="application/json" id="snapshot">
+{"seed": "Paço_do_Frevo", "eligible": 1158926, "counts": [1, 135, 9962, 299846, 507367, 167878, 31425], "articles": [{"id": 5096826, "title": "Paço_do_Frevo", "clicks": 0}, {"id": 20703, "title": "Frevo", "clicks": 1}, {"id": 1679, "title": "Recife", "clicks": 1}, {"id": 1518, "title": "Pernambuco", "clicks": 1}, {"id": 1149439, "title": "Carnaval_do_Recife", "clicks": 1}, {"id": 404, "title": "Brasil", "clicks": 1}, {"id": 12904, "title": "Olinda", "clicks": 2}, {"id": 1650708, "title": "Maracatu", "clicks": 2}, {"id": 58191, "title": "Galo_da_Madrugada", "clicks": 2}, {"id": 67018, "title": "Vassourinhas", "clicks": 2}, {"id": 257, "title": "Algoritmo", "clicks": 3}, {"id": 270, "title": "Ararinha-azul", "clicks": 3}, {"id": 503, "title": "Lei_de_Murphy", "clicks": 4}, {"id": 621, "title": "Caldo_verde", "clicks": 4}, {"id": 2571, "title": "Inhambuguaçu", "clicks": 5}, {"id": 5046, "title": "Mitologia_estoniana", "clicks": 5}, {"id": 73259, "title": "Rio_Jundiá", "clicks": 6}, {"id": 1209, "title": "Liero", "clicks": 6}]}
+</script>
+<script id="race-logic">
+function describeStep(data, step) {
+  return {
+    count: data.counts[step],
+    total: data.counts.slice(0, step + 1).reduce((sum, value) => sum + value, 0),
+    examples: data.articles.filter(article => article.clicks === step)
+  };
+}
+</script>
+<script>
+const snapshot = JSON.parse(document.getElementById("snapshot").textContent);
+const colors = ["#f3d178", "#65dfc5", "#84b9ff", "#c5a9ff", "#fa9cb4", "#f9ac78", "#b9db81"];
+const positions = [
+  [10, 49], [27, 30], [30, 70], [42, 15], [54, 46], [63, 80],
+  [17, 85], [20, 15], [39, 42], [57, 16], [77, 31], [74, 63],
+  [55, 61], [50, 87], [77, 11], [32, 57], [75, 88], [56, 33]
+];
+const byId = id => document.getElementById(id);
+const number = new Intl.NumberFormat("pt-BR");
+const title = article => article.title.replaceAll("_", " ");
+const last = snapshot.counts.length - 1;
+let step = 0;
+let timer;
+
+const dots = snapshot.articles.map((article, index) => {
+  const node = document.createElement("span");
+  node.className = index === 0 ? "node seed" : "node";
+  const [x, y] = positions[index];
+  node.style.left = x + "%";
+  node.style.top = y + "%";
+  node.style.setProperty("--step", colors[article.clicks] || colors[0]);
+  const dot = document.createElement("span");
+  dot.className = "dot";
+  const name = document.createElement("span");
+  name.className = "name";
+  name.textContent = title(article);
+  node.append(dot, name);
+  byId("map").append(node);
+  return node;
+});
+
+const peak = Math.max(...snapshot.counts);
+const buttons = snapshot.counts.map((count, index) => {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = index === 0 ? "Início" : index;
+  const label = index === 0 ? "Início" : index + (index === 1 ? " clique" : " cliques");
+  button.setAttribute("aria-label", label + ": " + number.format(count) + (index === 0 ? " artigo inicial" : " novos artigos"));
+  const bar = document.createElement("span");
+  bar.className = "bar";
+  bar.style.setProperty("--height", count / peak * 100 + "%");
+  bar.setAttribute("aria-hidden", "true");
+  button.append(bar);
+  button.style.setProperty("--step", colors[index]);
+  button.onclick = () => jump(index);
+  byId("timeline").append(button);
+  return button;
+});
+
+byId("scope").textContent = "Os pontos mostram uma seleção de artigos. Os totais cobrem os " +
+  number.format(snapshot.eligible) + " artigos do recorte, sem redirecionamentos nem páginas de desambiguação.";
+
+function render() {
+  const state = describeStep(snapshot, step);
+  byId("step").textContent = step === 0 ? "Ponto de partida" : step + (step === 1 ? " clique" : " cliques");
+  byId("stats").style.setProperty("--step", colors[step]);
+  byId("new-label").textContent = step === 0 ? "Artigo inicial" : "Novos artigos";
+  byId("new-count").textContent = number.format(state.count);
+  byId("total").textContent = number.format(state.total);
+  byId("examples").textContent = state.examples.length
+    ? (step === 0 ? "Partida: " : "Artigos que acendem neste passo: ") + state.examples.map(title).join(", ")
+    : "Nenhum dos pontos da seleção acende neste passo.";
+  byId("previous").disabled = step === 0;
+  byId("next").disabled = step === last;
+  byId("play").textContent = timer ? "Pausar" : "Reproduzir";
+  buttons.forEach((button, index) => button.setAttribute("aria-current", index === step ? "step" : "false"));
+  dots.forEach((node, index) => {
+    const {clicks} = snapshot.articles[index];
+    node.dataset.reached = clicks >= 0 && clicks <= step;
+    node.dataset.current = clicks === step;
+  });
+}
+
+function stop() {
+  clearInterval(timer);
+  timer = undefined;
+}
+
+function jump(target) {
+  stop();
+  step = target;
+  render();
+}
+
+byId("previous").onclick = () => jump(step - 1);
+byId("next").onclick = () => jump(step + 1);
+byId("reset").onclick = () => jump(0);
+byId("play").onclick = () => {
+  if (timer) {
+    stop();
+  } else {
+    if (step === last) step = 0;
+    timer = setInterval(() => {
+      step++;
+      if (step === last) stop();
+      render();
+    }, 1700);
+  }
+  render();
+};
+
+render();
+</script>
+</body>
+</html>
